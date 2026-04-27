@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>VocabLab 🐵 🐻</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap');
+
+        html, body { 
+            margin: 0; 
+            padding: 0; 
+            height: 100dvh;
+            overflow: hidden; 
+            background-color: #f1f5f9; 
+            touch-action: pan-y;
+            font-family: 'Inter', sans-serif;
+        }
+
+        #root { height: 100%; width: 100%; }
+
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        
+        .card-shadow { box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+        
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.1); border-radius: 10px; }
+
+        .timer-bar { transition: width 0.1s linear; }
+        
+        .animate-in { animation: zoom-in 0.3s ease-out forwards; }
+        @keyframes zoom-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+        .no-select { user-select: none; -webkit-user-select: none; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback, useMemo, useRef } = React;
+
+        const Icons = {
+            ChevronLeft: ({ size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>,
+            ChevronRight: ({ size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>,
+            Shuffle: ({ size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>,
+            Refresh: ({ size = 24, className }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>,
+            Trophy: ({ size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"></path></svg>,
+            Volume: ({ size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>,
+            Check: ({ size = 24, filled = false }) => <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>,
+            Book: ({ size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>,
+            Layers: ({ size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2z"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>,
+            Brain: ({ size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.04z"></path><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.04z"></path></svg>,
+            Search: ({ size = 24 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        };
+
+        const sheetUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSKIN8rZg_AkjSFF4xltLghyRgwSUixp-mFsX8Forq8TOW9yeFLrRPpf3ip8cj9VlVom1IrRfj6o9nT/pub?gid=0&single=true&output=csv";
+
+        const defaultVocab = [
+            { word: "stuck", type: "adj.", eng: "unable to move or escape", th: "ติด", example: "Why do people feel stuck?", status: "Done" },
+            { word: "fate", type: "n.", eng: "destiny or a power that controls the future", th: "โชคชะตา", example: "Do you think you life is controlled by fate?", status: "Done" },
+            { word: "truth", type: "n.", eng: "the real facts about something", th: "ความจริง", example: "Here the truth.", status: "Done" },
+            { word: "successful", type: "adj.", eng: "achieving results wanted or hoped for", th: "ประสบความสำเร็จ", example: "Today, he's happy and successful.", status: "Done" },
+            { word: "eventually", type: "adv.", eng: "in the end, especially after a long time", th: "ในที่สุด", example: "We eventually arrived at the hotel.", status: "Done" },
+            { word: "exhausted", type: "adj.", eng: "extremely tired", th: "เหนื่อยมาก", example: "I was exhausted after the long trip.", status: "Done" },
+            { word: "run out", type: "phrasal v.", eng: "to use up or finish a supply", th: "หมด", example: "We have run out of milk.", status: "Done" },
+            { word: "exceptional", type: "adj.", eng: "unusually good", th: "ยอดเยี่ยม", example: "The food was exceptional.", status: "Done" },
+            { word: "decent", type: "adj.", eng: "of a good enough standard", th: "ดีพอใช้", example: "I just want to get a decent job.", status: "Done" },
+            { word: "ambiguous", type: "adj.", eng: "unclear or having more than one meaning", th: "คลุมเครือ", example: "The wording is ambiguous.", status: "Done" },
+            { word: "consistent", type: "adj.", eng: "always behaving in the same way", th: "สม่ำเสมอ", example: "You need to be consistent.", status: "Done" },
+            { word: "distinguish", type: "v.", eng: "to notice the difference", th: "แยกแยะ", example: "It's hard to distinguish colors.", status: "Done" },
+            { word: "efficient", type: "adj.", eng: "working well without wasting time", th: "มีประสิทธิภาพ", example: "We need an efficient way to work.", status: "Done" },
+            { word: "fundamental", type: "adj.", eng: "basic and important", th: "พื้นฐาน", example: "Freedom is a fundamental right.", status: "Done" },
+            { word: "gradual", type: "adj.", eng: "happening slowly over time", th: "ค่อยเป็นค่อยไป", example: "There was a gradual change.", status: "Done" },
+            { word: "hypothesis", type: "n.", eng: "a suggested explanation", th: "สมมติฐาน", example: "We need to test this hypothesis.", status: "Done" },
+            { word: "inevitable", type: "adj.", eng: "certain to happen", th: "เลี่ยงไม่ได้", example: "Accidents are inevitable.", status: "Done" },
+            { word: "justify", type: "v.", eng: "to give a good reason", th: "ให้เหตุผล", example: "How can you justify the price?", status: "Done" },
+            { word: "knowledgeable", type: "adj.", eng: "knowing a lot about things", th: "ที่มีความรู้", example: "She is very knowledgeable.", status: "Done" },
+            { word: "legitimate", type: "adj.", eng: "allowed by law", th: "ถูกกฎหมาย", example: "The business is legitimate.", status: "Done" },
+            { word: "maintain", type: "v.", eng: "to keep in good condition", th: "บำรุงรักษา", example: "The company must maintain standards.", status: "Done" },
+            { word: "nevertheless", type: "adv.", eng: "despite what was said", th: "อย่างไรก็ตาม", example: "It rained; nevertheless, we went.", status: "Done" },
+            { word: "objective", type: "n.", eng: "something you plan to achieve", th: "วัตถุประสงค์", example: "Our objective is to win.", status: "Done" },
+            { word: "persuade", type: "v.", eng: "to make someone agree", th: "โน้มน้าว", example: "I tried to persuade him.", status: "Done" },
+            { word: "reluctant", type: "adj.", eng: "not willing to do something", th: "ไม่เต็มใจ", example: "She was reluctant to leave.", status: "Done" },
+            { word: "significant", type: "adj.", eng: "important or noticeable", th: "สำคัญ", example: "A significant improvement.", status: "Done" },
+            { word: "thrive", type: "v.", eng: "to grow successfully", th: "เจริญงอกงาม", example: "The plants thrive in sunlight.", status: "Done" },
+            { word: "ultimate", type: "adj.", eng: "most extreme or final", th: "สูงสุด", example: "Our ultimate goal is peace.", status: "Done" },
+            { word: "valid", type: "adj.", eng: "based on truth or reason", th: "สมเหตุสมผล", example: "That is a valid point.", status: "Done" },
+            { word: "vulnerable", type: "adj.", eng: "easy to hurt or attack", th: "อ่อนแอ", example: "Old people are more vulnerable.", status: "Done" }
+        ];
+
+        const SoundEngine = {
+            synth: new Tone.PolySynth(Tone.Synth).toDestination(),
+            playCorrect: () => {
+                const now = Tone.now();
+                SoundEngine.synth.triggerAttackRelease("C5", "8n", now);
+                SoundEngine.synth.triggerAttackRelease("E5", "8n", now + 0.1);
+            },
+            playWrong: () => {
+                const now = Tone.now();
+                SoundEngine.synth.triggerAttackRelease("G3", "8n", now);
+                SoundEngine.synth.triggerAttackRelease("F3", "8n", now + 0.1);
+            }
+        };
+
+        const App = () => {
+            const [cards, setCards] = useState(() => {
+                const saved = localStorage.getItem('vmaster_cards');
+                return saved ? JSON.parse(saved) : defaultVocab;
+            });
+            const [learnedWords, setLearnedWords] = useState(() => {
+                const saved = localStorage.getItem('vmaster_learned');
+                return saved ? JSON.parse(saved) : [];
+            });
+            const [currentTab, setCurrentTab] = useState('study'); 
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [isFlipped, setIsFlipped] = useState(false);
+            const [isLoading, setIsLoading] = useState(false);
+            const [searchQuery, setSearchQuery] = useState("");
+            const [lastUpdated, setLastUpdated] = useState("Local");
+            
+            const swipeRef = useRef({ x: 0, y: 0 });
+            const timerRef = useRef(null);
+
+            const [quizState, setQuizState] = useState({ 
+                status: 'idle', 
+                currentWord: null, 
+                options: [], 
+                feedback: null,
+                score: 0,
+                questionCount: 10,
+                questionsLeft: 0,
+                timeLimit: null,
+                timeLeft: 0
+            });
+
+            useEffect(() => localStorage.setItem('vmaster_cards', JSON.stringify(cards)), [cards]);
+            useEffect(() => localStorage.setItem('vmaster_learned', JSON.stringify(learnedWords)), [learnedWords]);
+
+            const fetchData = async () => {
+                setIsLoading(true);
+                try {
+                    const response = await fetch(`${sheetUrl}&t=${Date.now()}`);
+                    const csv = await response.text();
+                    const lines = csv.split('\n');
+                    
+                    const data = lines.slice(1).map(line => {
+                        const parts = line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+                        if (parts.length >= 6) {
+                            const statusValue = parts[5]?.replace(/"/g, '').trim();
+                            // Check Column F for "Done"
+                            if (statusValue === "Done") {
+                                return {
+                                    word: parts[0]?.replace(/"/g, '').trim(),
+                                    type: parts[1]?.replace(/"/g, '').trim(),
+                                    eng: parts[2]?.replace(/"/g, '').trim(),
+                                    th: parts[3]?.replace(/"/g, '').trim(),
+                                    example: parts[4]?.replace(/"/g, '').trim(),
+                                    status: statusValue
+                                };
+                            }
+                        }
+                        return null;
+                    }).filter(item => item !== null && item.word);
+
+                    if (data.length > 0) {
+                        setCards(data);
+                        setCurrentIndex(0);
+                        const now = new Date();
+                        const dateStr = now.toLocaleDateString('en-GB'); // DD/MM/YYYY
+                        const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        setLastUpdated(`${dateStr} ${timeStr}`);
+                    }
+                } catch (e) { console.error("Sync error", e); }
+                finally { setIsLoading(false); }
+            };
+
+            const generateQuestion = (availableCards, currentScore, questionsDone, questionLimit, timeLimit) => {
+                if (questionsDone >= questionLimit) {
+                    setQuizState(prev => ({ ...prev, status: 'finished', score: currentScore }));
+                    return;
+                }
+
+                const randomWord = availableCards[Math.floor(Math.random() * availableCards.length)];
+                let distractors = cards
+                    .filter(c => c.word !== randomWord.word)
+                    .sort(() => 0.5 - Math.random())
+                    .slice(0, 3);
+                
+                const options = [...distractors, randomWord].sort(() => 0.5 - Math.random());
+                
+                setQuizState(prev => ({ 
+                    ...prev, 
+                    status: 'playing',
+                    currentWord: randomWord, 
+                    options, 
+                    feedback: null,
+                    score: currentScore,
+                    questionsLeft: questionLimit - questionsDone,
+                    timeLeft: timeLimit
+                }));
+            };
+
+            const startQuizSession = () => {
+                const finalCount = quizState.questionCount === 'all' ? cards.length : quizState.questionCount;
+                generateQuestion(cards, 0, 0, finalCount, quizState.timeLimit);
+            };
+
+            useEffect(() => {
+                if (quizState.status === 'playing' && quizState.timeLimit !== null && quizState.feedback === null) {
+                    timerRef.current = setInterval(() => {
+                        setQuizState(prev => {
+                            if (prev.timeLeft <= 0) {
+                                clearInterval(timerRef.current);
+                                SoundEngine.playWrong();
+                                setTimeout(() => {
+                                    const limit = prev.questionCount === 'all' ? cards.length : prev.questionCount;
+                                    const nextDone = limit - prev.questionsLeft + 1;
+                                    generateQuestion(cards, prev.score, nextDone, limit, prev.timeLimit);
+                                }, 1000);
+                                return { ...prev, feedback: 'wrong', timeLeft: 0 };
+                            }
+                            return { ...prev, timeLeft: prev.timeLeft - 0.1 };
+                        });
+                    }, 100);
+                }
+                return () => clearInterval(timerRef.current);
+            }, [quizState.status, quizState.currentWord, quizState.feedback, cards.length]);
+
+            const handleQuizAnswer = (word) => {
+                if (quizState.feedback) return;
+                clearInterval(timerRef.current);
+
+                const isCorrect = word === quizState.currentWord.word;
+                const newScore = isCorrect ? quizState.score + 1 : quizState.score;
+                const limit = quizState.questionCount === 'all' ? cards.length : quizState.questionCount;
+                const nextDone = limit - quizState.questionsLeft + 1;
+
+                if (isCorrect) {
+                    setQuizState(prev => ({ ...prev, feedback: 'correct', score: newScore }));
+                    SoundEngine.playCorrect();
+                } else {
+                    setQuizState(prev => ({ ...prev, feedback: 'wrong' }));
+                    SoundEngine.playWrong();
+                }
+
+                setTimeout(() => {
+                    generateQuestion(cards, newScore, nextDone, limit, quizState.timeLimit);
+                }, 1200);
+            };
+
+            const filteredCards = useMemo(() => {
+                return cards.filter(c => !learnedWords.includes(c.word));
+            }, [cards, learnedWords]);
+
+            const libraryCards = useMemo(() => {
+                return [...cards].sort((a, b) => a.word.toLowerCase().localeCompare(b.word.toLowerCase()));
+            }, [cards]);
+
+            const currentCard = filteredCards[currentIndex] || filteredCards[0] || null;
+
+            const speak = (text) => {
+                if (!window.speechSynthesis) return;
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(text);
+                utter.lang = 'en-US';
+                window.speechSynthesis.speak(utter);
+            };
+
+            const toggleMarkLearned = (word) => {
+                setLearnedWords(prev => prev.includes(word) ? prev.filter(w => w !== word) : [...prev, word]);
+            };
+
+            const uncheckAll = () => {
+                setLearnedWords([]);
+            };
+
+            return (
+                <div className="h-full flex flex-col bg-slate-100 no-select">
+                    {}
+                    <header className="px-6 pt-8 pb-4 flex justify-between items-center shrink-0 max-w-3xl mx-auto w-full">
+                        <div>
+                            <h1 className="text-2xl font-black text-indigo-900 leading-none">VocabLab 🐵 🐻</h1>
+                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">
+                                {learnedWords.length} / {cards.length} Learned
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-tighter hidden sm:block">
+                                {lastUpdated === "Local" ? "Local Data" : `Synced: ${lastUpdated}`}
+                            </span>
+                            <button 
+                                onClick={fetchData} 
+                                disabled={isLoading}
+                                className={`p-3 rounded-2xl bg-white border border-slate-200 text-indigo-500 active:scale-95 transition-all shadow-sm ${isLoading ? 'animate-spin' : ''}`}
+                            >
+                                <Icons.Refresh size={20} />
+                            </button>
+                        </div>
+                    </header>
+
+                    <main className="flex-1 overflow-hidden relative flex flex-col max-w-3xl mx-auto w-full">
+                        {}
+                        {currentTab === 'study' && (
+                            <div className="flex-1 flex flex-col px-6 py-4 animate-in" 
+                                onTouchStart={e => swipeRef.current = { x: e.touches[0].clientX }}
+                                onTouchEnd={e => {
+                                    const diff = e.changedTouches[0].clientX - swipeRef.current.x;
+                                    if (Math.abs(diff) > 50) {
+                                        setIsFlipped(false);
+                                        setTimeout(() => setCurrentIndex(p => diff > 0 ? (p - 1 + filteredCards.length) % (filteredCards.length || 1) : (p + 1) % (filteredCards.length || 1)), 150);
+                                    }
+                                }}>
+                                {currentCard ? (
+                                    <div className="flex-1 flex flex-col">
+                                        <div className="flex-1 perspective-1000" onClick={() => setIsFlipped(!isFlipped)}>
+                                            <div className={`relative w-full h-full transform-style-3d ${isFlipped ? 'rotate-y-180' : ''}`}>
+                                                <div className="absolute inset-0 backface-hidden bg-white rounded-[2.5rem] card-shadow border border-slate-100 flex flex-col items-center justify-center p-8 text-center">
+                                                    <span className="px-4 py-1.5 rounded-full bg-indigo-50 text-indigo-500 text-[10px] font-black uppercase tracking-widest mb-6">
+                                                        {currentCard.type}
+                                                    </span>
+                                                    <h2 className="text-4xl md:text-6xl font-black text-slate-800 uppercase tracking-tight mb-4">{currentCard.word}</h2>
+                                                    <div className="flex items-center gap-2 text-slate-300 mt-4">
+                                                        <Icons.Shuffle size={14} />
+                                                        <span className="text-[9px] font-black uppercase tracking-widest">Tap to flip</span>
+                                                    </div>
+                                                </div>
+                                                <div className="absolute inset-0 backface-hidden rotate-y-180 bg-indigo-600 rounded-[2.5rem] card-shadow flex flex-col p-8 text-white overflow-y-auto custom-scrollbar">
+                                                    <div className="flex justify-between items-start mb-6">
+                                                        <span className="text-indigo-200 text-[10px] font-black uppercase tracking-widest">{currentCard.type}</span>
+                                                        <button onClick={(e) => { e.stopPropagation(); speak(currentCard.word); }} className="p-2 bg-white/10 rounded-xl hover:bg-white/20">
+                                                            <Icons.Volume size={20} />
+                                                        </button>
+                                                    </div>
+                                                    <h3 className="text-3xl font-black mb-4 uppercase">{currentCard.word}</h3>
+                                                    <div className="mb-6">
+                                                        <p className="text-2xl font-black leading-tight mb-1">{currentCard.eng}</p>
+                                                        <p className="text-sm font-medium text-indigo-100/60 leading-tight">({currentCard.th})</p>
+                                                    </div>
+                                                    <div className="mt-auto pt-6 border-t border-white/10">
+                                                        <div className="flex justify-between items-center mb-2">
+                                                            <p className="text-indigo-200 text-[10px] font-black uppercase tracking-widest">Example</p>
+                                                            <button onClick={(e) => { e.stopPropagation(); speak(currentCard.example); }} className="p-1.5 bg-white/10 rounded-lg">
+                                                                <Icons.Volume size={16} />
+                                                            </button>
+                                                        </div>
+                                                        <p className="text-sm italic leading-relaxed opacity-90">{currentCard.example}</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="py-8 flex gap-4">
+                                            <button onClick={() => toggleMarkLearned(currentCard.word)} className="flex-1 py-5 bg-white text-emerald-500 rounded-3xl font-black uppercase tracking-widest text-[10px] border-2 border-emerald-100 shadow-sm active:scale-95 transition-all flex items-center justify-center gap-2">
+                                                <Icons.Check size={16} /> I Got This
+                                            </button>
+                                            <button onClick={() => { setIsFlipped(false); setCards([...cards].sort(() => Math.random() - 0.5)); setCurrentIndex(0); }} className="w-16 h-16 flex items-center justify-center bg-slate-800 text-white rounded-3xl active:scale-95 shadow-xl">
+                                                <Icons.Shuffle size={24} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="flex-1 flex flex-col items-center justify-center text-center">
+                                        <div className="w-24 h-24 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center mb-6"><Icons.Trophy size={48} /></div>
+                                        <h2 className="text-2xl font-black text-indigo-900">All Done!</h2>
+                                        <button onClick={() => setLearnedWords([])} className="mt-8 px-10 py-4 bg-indigo-600 text-white rounded-3xl font-black uppercase tracking-widest text-[10px] shadow-xl">Review All</button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {}
+                        {currentTab === 'quiz' && (
+                            <div className="flex-1 flex flex-col p-6 animate-in overflow-y-auto custom-scrollbar">
+                                {quizState.status === 'idle' && (
+                                    <div className="flex-1 flex flex-col items-center justify-center py-10">
+                                        {}
+                                        <div className="w-24 h-24 bg-indigo-50 text-indigo-500 rounded-[2rem] flex items-center justify-center mb-6 shadow-sm border border-indigo-100">
+                                            <Icons.Brain size={48} />
+                                        </div>
+                                        <h2 className="text-2xl font-black text-indigo-900">Quiz Challenge</h2>
+                                        <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-2">Ready to test your memory?</p>
+                                        <button onClick={() => setQuizState(p => ({ ...p, status: 'config' }))} className="w-full max-w-xs mt-8 py-5 bg-indigo-600 text-white rounded-3xl font-black uppercase tracking-widest shadow-xl active:scale-95 transition-all">Setup Quiz</button>
+                                    </div>
+                                )}
+
+                                {quizState.status === 'config' && (
+                                    <div className="flex-1 flex flex-col justify-center gap-8 max-w-md mx-auto w-full py-10">
+                                        <div className="space-y-4">
+                                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Questions</label>
+                                            <div className="grid grid-cols-4 gap-2">
+                                                {[5, 10, 20, 'all'].map(n => (
+                                                    <button key={n} onClick={() => setQuizState(p => ({ ...p, questionCount: n }))} className={`py-4 rounded-2xl font-black text-[10px] uppercase transition-all ${quizState.questionCount === n ? 'bg-indigo-600 text-white shadow-lg' : 'bg-white text-slate-400'}`}>
+                                                        {n === 'all' ? 'All' : n}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div className="space-y-4">
+                                            <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Time (Per Word)</label>
+                                            <div className="grid grid-cols-3 gap-3">
+                                                {[{l:'5s',v:5},{l:'10s',v:10},{l:'∞',v:null}].map(t => (
+                                                    <button key={t.l} onClick={() => setQuizState(p => ({ ...p, timeLimit: t.v }))} className={`py-4 rounded-2xl font-black text-sm ${quizState.timeLimit === t.v ? 'bg-indigo-600 text-white shadow-lg' : 'bg-white text-slate-400'}`}>{t.l}</button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <button onClick={startQuizSession} className="mt-4 py-5 bg-emerald-500 text-white rounded-3xl font-black uppercase tracking-widest shadow-lg">Start Game</button>
+                                    </div>
+                                )}
+
+                                {quizState.status === 'playing' && (
+                                    <div className="flex-1 flex flex-col">
+                                        <div className="bg-white rounded-[2.5rem] card-shadow border border-slate-100 text-center mb-6 relative overflow-hidden">
+                                            {quizState.timeLimit && (
+                                                <div className="absolute top-0 left-0 w-full h-1.5 bg-slate-100">
+                                                    <div className="h-full bg-red-500 timer-bar" style={{ width: `${(quizState.timeLeft / quizState.timeLimit) * 100}%` }}></div>
+                                                </div>
+                                            )}
+                                            <div className="p-8">
+                                                <div className="flex justify-between items-center mb-4">
+                                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                                        {(quizState.questionCount === 'all' ? cards.length : quizState.questionCount) - quizState.questionsLeft + 1} / {quizState.questionCount === 'all' ? cards.length : quizState.questionCount}
+                                                    </span>
+                                                    <span className="text-indigo-600 text-[10px] font-black uppercase tracking-widest">Score: {quizState.score}</span>
+                                                </div>
+                                                <div className="flex items-center justify-center gap-2 mb-1">
+                                                    <h2 className="text-3xl font-black text-slate-800 uppercase">{quizState.currentWord.word}</h2>
+                                                    <span className="text-[10px] font-bold text-slate-400 lowercase italic">({quizState.currentWord.type})</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="grid grid-cols-1 gap-3 pb-6">
+                                            {quizState.options.map((opt, idx) => (
+                                                <button key={idx} onClick={() => handleQuizAnswer(opt.word)} className={`p-5 rounded-2xl font-semibold text-left transition-all border-2 flex justify-between items-center gap-4 ${quizState.feedback === 'correct' && opt.word === quizState.currentWord.word ? 'bg-emerald-500 text-white border-emerald-500' : quizState.feedback === 'wrong' && opt.word === quizState.currentWord.word ? 'bg-emerald-100 border-emerald-200 text-emerald-700' : 'bg-white text-slate-700 border-white card-shadow'}`}>
+                                                    <span className="text-sm leading-snug">{opt.eng}</span>
+                                                    {quizState.feedback === 'correct' && opt.word === quizState.currentWord.word && <Icons.Check size={18} filled />}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {quizState.status === 'finished' && (
+                                    <div className="flex-1 flex flex-col items-center justify-center animate-in py-10">
+                                        <div className="bg-white w-full max-w-sm rounded-[3rem] p-10 card-shadow text-center">
+                                            <div className="w-24 h-24 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-6"><Icons.Trophy size={48} /></div>
+                                            <h2 className="text-3xl font-black text-indigo-900">Quiz Finished!</h2>
+                                            <div className="mt-6">
+                                                <p className="text-slate-400 text-sm font-bold uppercase tracking-widest">Final Score</p>
+                                                <div className="text-6xl font-black text-slate-800 mt-2">{quizState.score}<span className="text-2xl text-slate-300">/{quizState.questionCount === 'all' ? cards.length : quizState.questionCount}</span></div>
+                                            </div>
+                                            <button onClick={() => setQuizState(p => ({ ...p, status: 'config' }))} className="w-full mt-10 py-5 bg-indigo-600 text-white rounded-3xl font-black uppercase tracking-widest shadow-lg">Play Again</button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {}
+                        {currentTab === 'library' && (
+                            <div className="flex-1 flex flex-col animate-in overflow-hidden">
+                                <div className="px-6 py-4 flex flex-col gap-4 shrink-0">
+                                    <div className="relative">
+                                        <div className="absolute inset-y-0 left-4 flex items-center text-slate-400"><Icons.Search size={18} /></div>
+                                        <input type="text" placeholder="Search words..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full pl-12 pr-6 py-4 bg-white rounded-2xl border border-slate-200 outline-none focus:ring-2 ring-indigo-500/20 text-sm font-medium" />
+                                    </div>
+                                    <div className="flex justify-between items-center px-1">
+                                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">A-Z Sorted Vocabulary</p>
+                                        <button onClick={uncheckAll} className="px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-[9px] font-black uppercase tracking-widest active:scale-95 transition-all">Uncheck All</button>
+                                    </div>
+                                </div>
+                                <div className="flex-1 overflow-y-auto px-6 pb-10 custom-scrollbar">
+                                    <div className="flex flex-col gap-3">
+                                        {libraryCards
+                                            .filter(c => c.word.toLowerCase().includes(searchQuery.toLowerCase()))
+                                            .map(c => (
+                                                <div key={c.word} className="bg-white p-5 rounded-2xl border border-slate-200 flex items-start justify-between group shadow-sm">
+                                                    <div className="flex flex-col gap-1 flex-1 pr-4">
+                                                        <div className="flex items-center gap-2">
+                                                            <h4 className="font-black text-slate-800 uppercase text-base tracking-tight">{c.word}</h4>
+                                                            <span className="text-[10px] font-bold text-slate-300 lowercase italic">({c.type})</span>
+                                                        </div>
+                                                        <p className="text-sm font-bold text-slate-600 leading-snug">{c.eng}</p>
+                                                        <p className="text-xs text-slate-400 font-medium opacity-70">{c.th}</p>
+                                                    </div>
+                                                    <button onClick={() => toggleMarkLearned(c.word)} className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition-all ${learnedWords.includes(c.word) ? 'bg-emerald-500 text-white shadow-md' : 'bg-slate-50 text-slate-300 border border-slate-100'}`}>
+                                                        <Icons.Check size={24} filled={learnedWords.includes(c.word)} />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    {}
+                    <nav className="h-24 bg-white border-t border-slate-200 px-8 flex items-center justify-around shrink-0 pb-6 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                        <button onClick={() => setCurrentTab('study')} className={`flex flex-col items-center gap-1.5 p-2 transition-all ${currentTab === 'study' ? 'text-indigo-600 scale-110' : 'text-slate-300 hover:text-slate-400'}`}>
+                            <Icons.Layers size={22} /><span className="text-[9px] font-black uppercase tracking-widest">Study</span>
+                        </button>
+                        <button onClick={() => { setCurrentTab('quiz'); setQuizState(p => ({ ...p, status: 'idle' })); }} className={`flex flex-col items-center gap-1.5 p-2 transition-all ${currentTab === 'quiz' ? 'text-indigo-600 scale-110' : 'text-slate-300 hover:text-slate-400'}`}>
+                            <Icons.Brain size={22} /><span className="text-[9px] font-black uppercase tracking-widest">Quiz</span>
+                        </button>
+                        <button onClick={() => setCurrentTab('library')} className={`flex flex-col items-center gap-1.5 p-2 transition-all ${currentTab === 'library' ? 'text-indigo-600 scale-110' : 'text-slate-300 hover:text-slate-400'}`}>
+                            <Icons.Book size={22} /><span className="text-[9px] font-black uppercase tracking-widest">Words</span>
+                        </button>
+                    </nav>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
